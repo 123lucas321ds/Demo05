@@ -25,11 +25,20 @@ const PARALLEL = Math.min(args?.parallel || 4, 4);  // cap at 4 to avoid hardwar
 const GAMES = args?.games || 1;
 const MAX_ROUNDS = args?.max_rounds || 0;  // 0 = unlimited, run until loop_control says stop
 
-const CONFIG_ID = `${PLAYER_RACE.toLowerCase()}v${OPPONENT.toLowerCase()}_${DIFFICULTY.toLowerCase()}_${MAP.toLowerCase()}`;
+function raceCode(race) {
+  const value = String(race || '').toLowerCase();
+  if (value === 'terran') return 't';
+  if (value === 'zerg') return 'z';
+  if (value === 'protoss') return 'p';
+  if (value === 'random') return 'r';
+  return value.slice(0, 1) || 'x';
+}
+
+const CONFIG_ID = `${raceCode(PLAYER_RACE)}v${raceCode(OPPONENT)}_${DIFFICULTY.toLowerCase()}_${MAP.toLowerCase()}`;
 
 // ── constants ──
 const DOC = 'doc/四智能体职责与构建细节.md';
-const CONFIG = 'bots/state_machine_config.json';
+const CONFIG = `bots/configs/${CONFIG_ID}.json`;
 const RESULTS = `results/experiments/${CONFIG_ID}`;
 const MAX_TA_RETRIES = 2;
 const MAX_CA_RETRIES = 2;
@@ -59,6 +68,12 @@ if (lockCheck?.locked) {
 await agent(
   `Run Bash: \`mkdir -p results/experiments/${CONFIG_ID} && touch ${lockFile}\` to create the lock file.`,
   { model: 'haiku', label: 'lock-create' }
+);
+
+// Ensure the derived config exists before Tree Architect / Code Auditor read it.
+await agent(
+  `Run Bash: \`mkdir -p bots/configs && test -f ${CONFIG} || cp bots/configs/base.json ${CONFIG}\` to initialize the derived config if missing.`,
+  { model: 'haiku', label: 'config-init' }
 );
 
 // ═══════════════════════════════════════════════════════════════════
@@ -187,7 +202,7 @@ async function runShell(label, command, checkPattern) {
     `After it completes:\n` +
     `1. Check the exit code from "WF_EXIT:N" in the stdout.\n` +
     `2. If the command writes to a log file (like process.log or run_summary.json), Read the relevant file to check for "${checkPattern || 'SUCCESS'}".\n` +
-    `3. Read the experiment_summary.json or run_summary.json if they exist to determine if the run succeeded.\n` +
+    `3. Read round_summary.json, experiment_summary.json, or run_summary.json if they exist to determine if the run succeeded.\n` +
     `Return {exitCode: N, passed: boolean, tail: "key output lines"}.`,
     { model: 'haiku', label, schema: SHELL_RESULT }
   );
@@ -204,7 +219,10 @@ while (continueLoop && budget.remaining() > 500_000 && (MAX_ROUNDS === 0 || roun
   log(`\n━━━ Round ${round} ━━━`);
 
   const prevRound = round > 1 ? expId(round - 1) : null;
-  const EXP_DIR = `${RESULTS}/${expId(round)}`;
+  const ROUND_ID = expId(round);
+  const SMOKE_ROUND_ID = `${ROUND_ID}_smoke`;
+  const EXP_DIR = `${RESULTS}/${ROUND_ID}`;
+  const SMOKE_DIR = `${RESULTS}/${SMOKE_ROUND_ID}`;
   const prevExpDir = prevRound ? `${RESULTS}/${prevRound}` : null;
 
   // ── Round init (lightweight: no Orchestrator agent unless abnormal) ──
@@ -288,7 +306,7 @@ while (continueLoop && budget.remaining() > 500_000 && (MAX_ROUNDS === 0 || roun
   phase('Code Auditor');
   const smoke = await runShell(
     'smoke-test',
-    `${PYTHON} main.py --experiment-id ${CONFIG_ID}_${expId(round)}_smoke --runs 1 --games 1 --difficulty ${DIFFICULTY} --map ${MAP}`,
+    `${PYTHON} main.py --config-id ${CONFIG_ID} --round-id ${SMOKE_ROUND_ID} --runs 1 --parallel 1 --games 1 --difficulty ${DIFFICULTY} --map ${MAP} --opponent-race ${OPPONENT} --python ${PYTHON}`,
     'RUN_FINISHED'
   );
 
@@ -297,7 +315,7 @@ while (continueLoop && budget.remaining() > 500_000 && (MAX_ROUNDS === 0 || roun
   // ── Normal: smoke PASS → encode the cleanup + proceed path ──
   if (smokeOk) {
     log(`Smoke test: PASS`);
-    await runShell('clean-smoke', `rm -rf results/experiments/${CONFIG_ID}_${expId(round)}_smoke`);
+    await runShell('clean-smoke', `rm -rf ${SMOKE_DIR}`);
     log('Orchestrator: smoke logs cleaned');
   } else {
     // ── Abnormal: smoke FAIL → Orchestrator diagnoses ──
@@ -325,7 +343,7 @@ while (continueLoop && budget.remaining() > 500_000 && (MAX_ROUNDS === 0 || roun
   log(`Experiment: ${expId(round)} (5 runs × parallel 5)...`);
   const experiment = await runShell(
     'experiment',
-    `${PYTHON} main.py --experiment-id ${CONFIG_ID}_${expId(round)} --runs ${RUNS} --parallel ${PARALLEL} --games ${GAMES} --difficulty ${DIFFICULTY} --map ${MAP}`,
+    `${PYTHON} main.py --config-id ${CONFIG_ID} --round-id ${ROUND_ID} --runs ${RUNS} --parallel ${PARALLEL} --games ${GAMES} --difficulty ${DIFFICULTY} --map ${MAP} --opponent-race ${OPPONENT} --python ${PYTHON}`,
     'RUN_FINISHED'
   );
 
