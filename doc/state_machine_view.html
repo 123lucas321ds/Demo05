@@ -1,0 +1,2283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Macro / Army State Machines</title>
+  <style>
+    :root {
+      --paper: #f8f6f1;
+      --panel: #fffdf8;
+      --ink: #1f2933;
+      --muted: #687586;
+      --line: #d8d2c5;
+      --soft-line: #e9e3d7;
+      --teal: #397f82;
+      --teal-soft: #dbeceb;
+      --amber: #b57922;
+      --amber-soft: #f3e6c9;
+      --rose: #a85f62;
+      --rose-soft: #f1dddd;
+      --blue: #466d9c;
+      --blue-soft: #dfe8f3;
+      --shadow: 0 18px 55px rgba(69, 61, 44, 0.10);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background:
+        linear-gradient(90deg, rgba(31, 41, 51, 0.035) 1px, transparent 1px),
+        linear-gradient(0deg, rgba(31, 41, 51, 0.025) 1px, transparent 1px),
+        var(--paper);
+      background-size: 28px 28px;
+      font-family: "Aptos", "Segoe UI", "Microsoft YaHei", sans-serif;
+      letter-spacing: 0;
+    }
+
+    .shell {
+      width: min(1440px, calc(100% - 48px));
+      margin: 0 auto;
+      padding: 34px 0 42px;
+    }
+
+    header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+      gap: 28px;
+      padding: 20px 0 26px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    h1 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", "Microsoft YaHei", serif;
+      font-size: clamp(32px, 5vw, 68px);
+      line-height: 0.95;
+      font-weight: 500;
+      letter-spacing: 0;
+    }
+
+    .subhead {
+      margin: 14px 0 0;
+      max-width: 720px;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.7;
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+      max-width: 520px;
+    }
+
+    .config-panel {
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) auto;
+      gap: 12px;
+      align-items: center;
+      margin-top: 18px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 253, 248, 0.76);
+      box-shadow: 0 10px 28px rgba(69, 61, 44, 0.07);
+    }
+
+    .config-preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .config-control-row {
+      display: grid;
+      grid-template-columns: minmax(190px, 260px) auto;
+      gap: 8px;
+      align-items: center;
+      min-width: 0;
+    }
+
+    .config-button,
+    .config-load {
+      min-height: 32px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 253, 248, 0.92);
+      color: var(--ink);
+      font: inherit;
+      font-size: 12px;
+      letter-spacing: 0;
+      cursor: pointer;
+      transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+    }
+
+    .config-button {
+      padding: 6px 11px;
+    }
+
+    .config-load {
+      padding: 6px 13px;
+      background: var(--teal);
+      border-color: var(--teal);
+      color: #fff;
+    }
+
+    .config-button:hover,
+    .config-load:hover {
+      transform: translateY(-1px);
+      border-color: var(--teal);
+    }
+
+    .config-button.active {
+      background: var(--teal-soft);
+      border-color: var(--teal);
+      color: #1f5154;
+      font-weight: 700;
+    }
+
+    .config-input {
+      width: 100%;
+      min-height: 32px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 253, 248, 0.98);
+      color: var(--ink);
+      padding: 6px 10px;
+      font: inherit;
+      font-size: 12px;
+      letter-spacing: 0;
+    }
+
+    .config-input:focus,
+    .config-button:focus,
+    .config-load:focus {
+      outline: 2px solid rgba(57, 127, 130, 0.28);
+      outline-offset: 2px;
+    }
+
+    .load-state {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .load-state.error {
+      color: #8f3e40;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 30px;
+      padding: 6px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 253, 248, 0.82);
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--teal);
+    }
+
+    .section {
+      margin-top: 28px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 16px;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 18px;
+      line-height: 1.2;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .timeline {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(244px, 1fr));
+      gap: 14px;
+      align-items: stretch;
+      position: relative;
+    }
+
+    .phase {
+      min-height: 318px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 253, 248, 0.92);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      animation: rise 520ms ease both;
+    }
+
+    .phase-top {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 12px;
+      align-items: center;
+      padding: 15px;
+      border-bottom: 1px solid var(--soft-line);
+      background: linear-gradient(180deg, rgba(255,255,255,0.65), rgba(255,255,255,0));
+    }
+
+    .index {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      color: #fff;
+      font-weight: 700;
+      font-size: 12px;
+      background: var(--teal);
+    }
+
+    .phase:nth-child(2n) .index,
+    .army-card:nth-child(2n) .index {
+      background: var(--blue);
+    }
+
+    .phase:nth-child(3n) .index,
+    .army-card:nth-child(3n) .index {
+      background: var(--amber);
+    }
+
+    .phase-title {
+      min-width: 0;
+    }
+
+    .phase-title strong {
+      display: block;
+      overflow-wrap: anywhere;
+      font-size: 15px;
+      line-height: 1.2;
+    }
+
+    .phase-title span {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .phase-body {
+      padding: 14px 15px 15px;
+    }
+
+    .base-row {
+      padding: 10px 0;
+      border-bottom: 1px dashed var(--soft-line);
+    }
+
+    .base-row:last-child {
+      border-bottom: 0;
+    }
+
+    .base-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 9px;
+      color: var(--teal);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .goal-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .goal {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-width: 54px;
+      min-height: 52px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--teal-soft);
+      color: #285f62;
+      font-size: 11px;
+      line-height: 1.15;
+      text-align: center;
+    }
+
+    .goal-val {
+      font-weight: 700;
+      font-size: 15px;
+      line-height: 1;
+      color: inherit;
+    }
+
+    .goal-label {
+      font-size: 10px;
+      line-height: 1.15;
+      color: #508588;
+      white-space: nowrap;
+      max-width: 80px;
+      overflow-wrap: break-word;
+    }
+
+    .goal:nth-child(3n + 1) {
+      background: var(--blue-soft);
+      color: #38597f;
+    }
+
+    .goal:nth-child(3n + 1) .goal-label {
+      color: #5f7e9c;
+    }
+
+    .goal:nth-child(3n + 2) {
+      background: var(--amber-soft);
+      color: #775019;
+    }
+
+    .goal:nth-child(3n + 2) .goal-label {
+      color: #9e7a3a;
+    }
+
+    .transition {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--soft-line);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .arrow {
+      color: var(--amber);
+      font-weight: 800;
+    }
+
+    .army-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+    }
+
+    .army-card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 253, 248, 0.92);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      animation: rise 520ms ease both;
+    }
+
+    .army-card .phase-body {
+      min-height: 220px;
+    }
+
+    .mode-line {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .mode {
+      padding: 6px 9px;
+      border-radius: 6px;
+      background: var(--rose-soft);
+      color: #85484c;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .group-list {
+      display: grid;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .group-item {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      padding: 9px 0;
+      border-top: 1px dashed var(--soft-line);
+      font-size: 12px;
+    }
+
+    .group-item strong {
+      display: block;
+      overflow-wrap: anywhere;
+      font-size: 12px;
+    }
+
+    .group-item span {
+      color: var(--muted);
+    }
+
+    .badge {
+      align-self: start;
+      padding: 4px 7px;
+      border-radius: 999px;
+      background: var(--blue-soft);
+      color: #38597f;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    .empty {
+      padding: 16px 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .flow {
+      margin-top: 20px;
+      border-top: 1px solid var(--line);
+      padding-top: 16px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .flow strong {
+      color: var(--ink);
+    }
+
+    .timeline,
+    .army-grid {
+      display: block;
+    }
+
+    /* ── Macro tree (vertical conditional-branch layout) ── */
+    .macro-viewport {
+      overflow: auto;
+      max-height: 85vh;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      background:
+        linear-gradient(90deg, rgba(31,41,51,0.018) 1px, transparent 1px),
+        linear-gradient(0deg, rgba(31,41,51,0.012) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+
+    .macro-tree {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+      padding: 22px 8px 30px;
+      transform-origin: top center;
+      transition: transform 100ms ease-out;
+      will-change: transform;
+    }
+
+    /* zoom controls */
+    .zoom-bar {
+      position: sticky;
+      top: 6px;
+      z-index: 20;
+      display: flex;
+      justify-content: flex-end;
+      padding: 0 10px;
+      pointer-events: none;
+    }
+
+    .zoom-bar-inner {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 253, 248, 0.94);
+      padding: 3px 5px;
+      pointer-events: auto;
+      box-shadow: 0 2px 8px rgba(69,61,44,0.08);
+    }
+
+    .zoom-btn {
+      width: 26px;
+      height: 26px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--muted);
+      font-size: 15px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background 120ms;
+    }
+
+    .zoom-btn:hover {
+      background: var(--soft-line);
+    }
+
+    .zoom-pct {
+      min-width: 42px;
+      text-align: center;
+      font-size: 11px;
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .tree-row {
+      display: flex;
+      justify-content: center;
+      align-items: start;
+      gap: 20px;
+    }
+
+    .tree-connector {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 44px;
+      width: 100%;
+    }
+
+    .tree-connector::before {
+      content: "";
+      width: 2px;
+      flex: 1;
+      min-height: 20px;
+      background: var(--line);
+    }
+
+    .tree-connector > .tree-connector {
+      min-height: 0;
+      flex: 1;
+    }
+
+    .tree-edge-label {
+      display: inline-block;
+      max-width: 280px;
+      padding: 5px 10px;
+      border: 1px solid var(--soft-line);
+      border-radius: 999px;
+      background: var(--paper);
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.4;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    /* 1 → N  split */
+    .tree-split-connector {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: stretch;
+      gap: 20px;
+      width: 100%;
+      padding-top: 0;
+    }
+
+    .tree-split-connector::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 15%;
+      right: 15%;
+      height: 2px;
+      background: var(--line);
+    }
+
+    .tree-split-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex: 1;
+      min-width: 0;
+      max-width: 340px;
+    }
+
+    .tree-split-col > .tree-connector {
+      min-height: 40px;
+    }
+
+    /* N → 1  merge */
+    .tree-merge-connector {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: stretch;
+      gap: 20px;
+      width: 100%;
+    }
+
+    .tree-merge-connector::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: 15%;
+      right: 15%;
+      height: 2px;
+      background: var(--line);
+    }
+
+    .tree-merge-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .tree-merge-col > .tree-connector {
+      min-height: 40px;
+    }
+
+    .machine-node {
+      position: relative;
+      width: 186px;
+      min-height: 60px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 253, 248, 0.96);
+      box-shadow: 0 10px 28px rgba(69, 61, 44, 0.08);
+      overflow: hidden;
+      cursor: pointer;
+      animation: rise 520ms ease both;
+      transition:
+        width 180ms ease,
+        min-height 180ms ease,
+        box-shadow 180ms ease,
+        transform 180ms ease,
+        border-color 180ms ease;
+    }
+
+    .machine-node:hover,
+    .machine-node.expanded {
+      width: 318px;
+      min-height: 294px;
+      border-color: #c8bfad;
+      box-shadow: 0 18px 42px rgba(69, 61, 44, 0.14);
+      transform: translateY(-2px);
+    }
+
+    .machine-node::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 4px;
+      background: var(--teal);
+    }
+
+    .machine-node[data-tone="blue"]::before {
+      background: var(--blue);
+    }
+
+    .machine-node[data-tone="amber"]::before {
+      background: var(--amber);
+    }
+
+    .machine-node[data-tone="rose"]::before {
+      background: var(--rose);
+    }
+
+    .node-head {
+      display: grid;
+      place-items: center;
+      min-height: 60px;
+      padding: 10px 14px 10px 18px;
+      border-bottom: 0;
+      transition: min-height 180ms ease, border-color 180ms ease;
+    }
+
+    .machine-node:hover .node-head,
+    .machine-node.expanded .node-head {
+      grid-template-columns: auto minmax(0, 1fr);
+      place-items: initial;
+      gap: 12px;
+      align-items: center;
+      min-height: 0;
+      padding: 15px 15px 12px 18px;
+      border-bottom: 1px solid var(--soft-line);
+    }
+
+    .machine-node .index {
+      display: none;
+    }
+
+    .machine-node:hover .index,
+    .machine-node.expanded .index {
+      display: grid;
+    }
+
+    .node-title {
+      min-width: 0;
+      text-align: center;
+    }
+
+    .machine-node:hover .node-title,
+    .machine-node.expanded .node-title {
+      text-align: left;
+    }
+
+    .node-title strong {
+      display: block;
+      overflow-wrap: anywhere;
+      font-size: 14px;
+      line-height: 1.2;
+    }
+
+    .node-title span {
+      display: none;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .machine-node:hover .node-title span,
+    .machine-node.expanded .node-title span {
+      display: block;
+    }
+
+    .node-body {
+      display: none;
+      padding: 12px 15px 15px 18px;
+    }
+
+    .machine-node:hover .node-body,
+    .machine-node.expanded .node-body {
+      display: block;
+    }
+
+    .terminal-node {
+      display: grid;
+      place-items: center;
+      width: 190px;
+      min-height: 60px;
+      border: 1px dashed var(--line);
+      border-radius: 8px;
+      background: rgba(255, 253, 248, 0.54);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    /* ── Army tree (same vertical layout as Macro) ── */
+    .army-viewport {
+      overflow: auto;
+      max-height: 85vh;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .army-tree {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+      padding: 22px 8px 30px;
+    }
+
+    /* cycle loop-back pill */
+    .cycle-return {
+      display: flex;
+      justify-content: center;
+      margin-top: 4px;
+    }
+
+    .cycle-return-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border: 1px dashed var(--amber);
+      border-radius: 999px;
+      background: rgba(255, 253, 248, 0.75);
+      color: #775019;
+      font-size: 11px;
+      line-height: 1.3;
+    }
+
+    .cycle-return-pill::after {
+      content: "↺";
+      font-size: 13px;
+      color: var(--amber);
+    }
+
+    @keyframes rise {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @media (max-width: 820px) {
+      .shell {
+        width: min(100% - 28px, 1440px);
+        padding-top: 20px;
+      }
+
+      header {
+        grid-template-columns: 1fr;
+        align-items: start;
+      }
+
+      .meta {
+        justify-content: flex-start;
+      }
+
+      .config-panel {
+        grid-template-columns: 1fr;
+      }
+
+      .config-control-row {
+        grid-template-columns: 1fr auto;
+      }
+
+      .section-head {
+        display: block;
+      }
+
+      .hint {
+        display: block;
+        margin-top: 8px;
+      }
+
+      .macro-tree {
+        overflow-x: visible;
+        padding: 16px 4px 22px;
+      }
+
+      .tree-split-connector,
+      .tree-merge-connector {
+        flex-wrap: wrap;
+      }
+
+      .machine-node,
+      .terminal-node {
+        width: 100%;
+        min-height: 52px;
+      }
+
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div>
+        <h1>Macro / Army<br />State Machines</h1>
+        <p class="subhead">基于当前 <code>CONFIG_ID</code> 派生配置渲染。Macro 展示基地托管目标与阶段切换；Army 展示驻扎、分兵、进攻与撤退条件。</p>
+      </div>
+      <div class="meta" id="meta"></div>
+    </header>
+
+    <section class="config-panel" aria-label="Config selector">
+      <div class="config-preset-row" id="config-presets"></div>
+      <form class="config-control-row" id="config-form">
+        <input class="config-input" id="config-input" list="config-options" spellcheck="false" autocomplete="off" aria-label="CONFIG_ID" />
+        <datalist id="config-options"></datalist>
+        <button class="config-load" type="submit">Load</button>
+      </form>
+      <div class="load-state" id="load-state"></div>
+    </section>
+
+    <section class="section" aria-labelledby="macro-title">
+      <div class="section-head">
+        <h2 id="macro-title">Macro Plan</h2>
+        <span class="hint">基地目标按阶段累积推进</span>
+      </div>
+      <div class="timeline" id="macro"></div>
+    </section>
+
+    <section class="section" aria-labelledby="army-title">
+      <div class="section-head">
+        <h2 id="army-title">Army Plan</h2>
+        <span class="hint">状态条件驱动，分兵组独立执行</span>
+      </div>
+      <div class="army-grid" id="army"></div>
+      <div class="flow" id="army-flow"></div>
+    </section>
+  </main>
+
+  <script>
+    const CONFIG_PRESETS = [
+      "base",
+      "tvt_veryeasy_simple64",
+      "tvt_medium_simple64",
+      "tvz_medium_simple64"
+    ];
+    const DEFAULT_CONFIG_ID = "base";
+    let activeConfigId = DEFAULT_CONFIG_ID;
+    let activeConfigPath = "../bots/configs/base.json";
+
+    const EMBEDDED_CONFIG = {
+        "version": "state_machine_config.v1",
+        "metadata": {
+                "description": "Two-base Terran macro/army/scout plan with conditional macro branches."
+        },
+        "max_workers": 50,
+        "max_marines": 50,
+        "attack_army_count": 30,
+        "retreat_army_count": 10,
+        "max_supply_depots": 14,
+        "stress_addons": false,
+        "stress_addon_count": 3,
+        "conditions": {
+                "enemy_air_tech_detected": {
+                        "any": [
+                                {
+                                        "type": "enemy_tech_seen",
+                                        "tech": "STARPORT"
+                                },
+                                {
+                                        "type": "enemy_structure_seen",
+                                        "name": "STARPORTTECHLAB"
+                                }
+                        ]
+                },
+                "enemy_one_base_fresh": {
+                        "all": [
+                                {
+                                        "type": "enemy_has_no_natural"
+                                },
+                                {
+                                        "not": {
+                                                "type": "enemy_info_stale",
+                                                "target": "enemy_natural",
+                                                "value": 2500
+                                        }
+                                }
+                        ]
+                },
+                "enemy_expanded_low_army": {
+                        "all": [
+                                {
+                                        "type": "enemy_has_natural",
+                                        "value": true
+                                },
+                                {
+                                        "type": "visible_enemy_army_lt",
+                                        "value": 8
+                                }
+                        ]
+                },
+                "standard_bio_tank_route": {
+                        "all": [
+                                {
+                                        "not": {
+                                                "condition": "enemy_air_tech_detected"
+                                        }
+                                },
+                                {
+                                        "not": {
+                                                "condition": "enemy_one_base_fresh"
+                                        }
+                                },
+                                {
+                                        "not": {
+                                                "condition": "enemy_expanded_low_army"
+                                        }
+                                }
+                        ]
+                }
+        },
+        "recovery": {
+                "enabled": true,
+                "macro_matcher": {
+                        "mode": "first_unsatisfied_available_goal"
+                },
+                "army_matcher": {
+                        "attack_count": 30,
+                        "retreat_count": 10
+                }
+        },
+        "debug": {
+                "trace_conditions": true,
+                "trace_recovery_scores": true
+        },
+        "scout_plan": {
+                "max_scv_scouts": 1,
+                "army_scout_start_iteration": 1800,
+                "army_scout_min_army": 12,
+                "info_stale_frames": 2500,
+                "danger_radius": 8,
+                "order_cooldown": 112
+        },
+        "army_plan": [
+                {
+                        "name": "HOLD_RAMP",
+                        "mode": "hold",
+                        "rally": "ramp",
+                        "transitions": [
+                                {
+                                        "next": "REGROUP_NATURAL",
+                                        "when": {
+                                                "any": [
+                                                        {
+                                                                "type": "macro_phase_at_least",
+                                                                "name": "EXPAND_NATURAL"
+                                                        },
+                                                        {
+                                                                "type": "macro_complete"
+                                                        }
+                                                ]
+                                        }
+                                }
+                        ]
+                },
+                {
+                        "name": "REGROUP_NATURAL",
+                        "mode": "regroup",
+                        "rally": "natural",
+                        "control_unassigned": false,
+                        "groups": [
+                                {
+                                        "name": "NATURAL_PATROL",
+                                        "mode": "patrol",
+                                        "size": 2,
+                                        "rally": "natural",
+                                        "patrol_points": [
+                                                "natural",
+                                                "ramp"
+                                        ],
+                                        "unit_types": [
+                                                "MARINE"
+                                        ],
+                                        "order_cooldown": 336
+                                },
+                                {
+                                        "name": "NATURAL_GUARD",
+                                        "mode": "hold_position",
+                                        "size": 8,
+                                        "rally": "natural",
+                                        "unit_types": [
+                                                "MARINE"
+                                        ],
+                                        "order_cooldown": 336
+                                },
+                                {
+                                        "name": "STAGING_FORCE",
+                                        "mode": "regroup",
+                                        "rally": "natural"
+                                }
+                        ],
+                        "transitions": [
+                                {
+                                        "next": "ATTACK",
+                                        "when": {
+                                                "all": [
+                                                        {
+                                                                "type": "army_count_gte",
+                                                                "value": 30
+                                                        }
+                                                ]
+                                        }
+                                }
+                        ]
+                },
+                {
+                        "name": "ATTACK",
+                        "mode": "attack",
+                        "rally": "natural",
+                        "control_unassigned": false,
+                        "groups": [
+                                {
+                                        "name": "NATURAL_GUARD",
+                                        "mode": "hold_position",
+                                        "size": 8,
+                                        "rally": "natural",
+                                        "unit_types": [
+                                                "MARINE"
+                                        ],
+                                        "order_cooldown": 336
+                                },
+                                {
+                                        "name": "MAIN_ATTACK",
+                                        "mode": "attack",
+                                        "rally": "natural"
+                                }
+                        ],
+                        "transitions": [
+                                {
+                                        "next": "RETREAT",
+                                        "when": {
+                                                "all": [
+                                                        {
+                                                                "type": "army_count_lt",
+                                                                "value": 10
+                                                        }
+                                                ]
+                                        }
+                                }
+                        ]
+                },
+                {
+                        "name": "RETREAT",
+                        "mode": "retreat",
+                        "rally": "natural",
+                        "transitions": [
+                                {
+                                        "next": "ATTACK",
+                                        "when": {
+                                                "all": [
+                                                        {
+                                                                "type": "army_count_gte",
+                                                                "value": 30
+                                                        }
+                                                ]
+                                        }
+                                }
+                        ]
+                }
+        ],
+        "macro_plan": [
+                {
+                        "name": "BASE1_OPENING",
+                        "army_mode": "hold",
+                        "rally": "ramp",
+                        "transitions": [
+                                {
+                                        "next": "BASE1_SHAPED",
+                                        "when": {
+                                                "any": [
+                                                        {
+                                                                "type": "buildings_ready"
+                                                        },
+                                                        {
+                                                                "type": "minerals_gte",
+                                                                "value": 1000
+                                                        }
+                                                ]
+                                        }
+                                }
+                        ],
+                        "bases": [
+                                {
+                                        "base": "main",
+                                        "goal": {
+                                                "scv_count": 18,
+                                                "command_center_count": 1,
+                                                "refinery_count": 1,
+                                                "barracks_count": 1,
+                                                "barracks_reactors": 1,
+                                                "factory_count": 1,
+                                                "marine_count": 3,
+                                                "max_marines": 50,
+                                                "max_siege_tanks": 8,
+                                                "max_hellions": 8,
+                                                "max_supply_depots": 8
+                                        }
+                                }
+                        ]
+                },
+                {
+                        "name": "BASE1_SHAPED",
+                        "army_mode": "hold",
+                        "rally": "ramp",
+                        "transitions": [
+                                {
+                                        "next": "EXPAND_NATURAL",
+                                        "when": {
+                                                "all": [
+                                                        {
+                                                                "type": "goal_satisfied"
+                                                        }
+                                                ]
+                                        }
+                                }
+                        ],
+                        "bases": [
+                                {
+                                        "base": "main",
+                                        "goal": {
+                                                "scv_count": 24,
+                                                "command_center_count": 1,
+                                                "refinery_count": 2,
+                                                "barracks_count": 2,
+                                                "barracks_reactors": 2,
+                                                "factory_count": 1,
+                                                "factory_tech_labs": 1,
+                                                "marine_count": 15,
+                                                "max_marines": 50,
+                                                "max_siege_tanks": 8,
+                                                "max_hellions": 8,
+                                                "max_supply_depots": 12
+                                        }
+                                }
+                        ]
+                },
+                {
+                        "name": "EXPAND_NATURAL",
+                        "army_mode": "regroup",
+                        "rally": "natural",
+                        "transitions": [
+                                {
+                                        "next": "BASE2_OPENING",
+                                        "when": {
+                                                "all": [
+                                                        {
+                                                                "type": "goal_satisfied"
+                                                        }
+                                                ]
+                                        }
+                                }
+                        ],
+                        "bases": [
+                                {
+                                        "base": "main",
+                                        "goal": {
+                                                "scv_count": 24,
+                                                "command_center_count": 1,
+                                                "refinery_count": 2,
+                                                "barracks_count": 2,
+                                                "barracks_reactors": 2,
+                                                "factory_count": 1,
+                                                "factory_tech_labs": 1,
+                                                "marine_count": 15,
+                                                "max_marines": 50,
+                                                "max_siege_tanks": 8,
+                                                "max_hellions": 8,
+                                                "max_supply_depots": 12
+                                        }
+                                },
+                                {
+                                        "base": "natural",
+                                        "goal": {
+                                                "scv_count": 6,
+                                                "command_center_count": 1,
+                                                "marine_count": 0,
+                                                "max_marines": 50,
+                                                "max_siege_tanks": 8,
+                                                "max_hellions": 8,
+                                                "max_supply_depots": 2
+                                        }
+                                }
+                        ]
+                },
+                {
+                        "name": "BASE2_OPENING",
+                        "army_mode": "regroup",
+                        "rally": "natural",
+                        "transitions": [
+                                {
+                                        "next": "ANTI_AIR_MARINE_RESPONSE",
+                                        "when": {
+                                                "all": [
+                                                        {
+                                                                "type": "goal_satisfied"
+                                                        },
+                                                        {
+                                                                "condition": "enemy_air_tech_detected"
+                                                        }
+                                                ]
+                                        }
+                                },
+                                {
+                                        "next": "HELLION_PRESSURE_RESPONSE",
+                                        "when": {
+                                                "all": [
+                                                        {
+                                                                "type": "goal_satisfied"
+                                                        },
+                                                        {
+                                                                "condition": "enemy_one_base_fresh"
+                                                        }
+                                                ]
+                                        }
+                                },
+                                {
+                                        "next": "ECON_GREED_RESPONSE",
+                                        "when": {
+                                                "all": [
+                                                        {
+                                                                "type": "goal_satisfied"
+                                                        },
+                                                        {
+                                                                "condition": "enemy_expanded_low_army"
+                                                        }
+                                                ]
+                                        }
+                                },
+                                {
+                                        "next": "BIO_TANK_MASS",
+                                        "when": {
+                                                "all": [
+                                                        {
+                                                                "type": "goal_satisfied"
+                                                        }
+                                                ]
+                                        }
+                                }
+                        ],
+                        "bases": [
+                                {
+                                        "base": "main",
+                                        "goal": {
+                                                "scv_count": 24,
+                                                "command_center_count": 1,
+                                                "refinery_count": 2,
+                                                "barracks_count": 2,
+                                                "barracks_reactors": 2,
+                                                "factory_count": 1,
+                                                "factory_tech_labs": 1,
+                                                "marine_count": 15,
+                                                "max_marines": 50,
+                                                "max_siege_tanks": 8,
+                                                "max_hellions": 8,
+                                                "max_supply_depots": 12
+                                        }
+                                },
+                                {
+                                        "base": "natural",
+                                        "goal": {
+                                                "scv_count": 14,
+                                                "command_center_count": 1,
+                                                "refinery_count": 1,
+                                                "barracks_count": 1,
+                                                "barracks_reactors": 1,
+                                                "factory_count": 1,
+                                                "marine_count": 3,
+                                                "max_marines": 50,
+                                                "max_siege_tanks": 8,
+                                                "max_hellions": 8,
+                                                "max_supply_depots": 6
+                                        }
+                                }
+                        ]
+                },
+                {
+                        "name": "ANTI_AIR_MARINE_RESPONSE",
+                        "army_mode": "regroup",
+                        "rally": "natural",
+                        "requires": {
+                                "condition": "enemy_air_tech_detected"
+                        },
+                        "transitions": [
+                                {
+                                        "next": "SUSTAIN_TWO_BASE",
+                                        "when": {
+                                                "all": [
+                                                        {
+                                                                "type": "goal_satisfied"
+                                                        }
+                                                ]
+                                        }
+                                }
+                        ],
+                        "bases": [
+                                {
+                                        "base": "main",
+                                        "goal": {
+                                                "scv_count": 24,
+                                                "command_center_count": 1,
+                                                "refinery_count": 2,
+                                                "barracks_count": 3,
+                                                "barracks_reactors": 3,
+                                                "factory_count": 1,
+                                                "factory_tech_labs": 1,
+                                                "marine_count": 24,
+                                                "siege_tank_count": 2,
+                                                "max_marines": 50,
+                                                "max_siege_tanks": 8,
+                                                "max_hellions": 8,
+                                                "max_supply_depots": 14
+                                        }
+                                },
+                                {
+                                        "base": "natural",
+                                        "goal": {
+                                                "scv_count": 18,
+                                                "command_center_count": 1,
+                                                "refinery_count": 1,
+                                                "barracks_count": 1,
+                                                "barracks_reactors": 1,
+                                                "factory_count": 1,
+                                                "marine_count": 6,
+                                                "max_marines": 50,
+                                                "max_siege_tanks": 8,
+                                                "max_hellions": 8,
+                                                "max_supply_depots": 6
+                                        }
+                                }
+                        ]
+                },
+                {
+                        "name": "HELLION_PRESSURE_RESPONSE",
+                        "army_mode": "regroup",
+                        "rally": "natural",
+                        "requires": {
+                                "condition": "enemy_one_base_fresh"
+                        },
+                        "transitions": [
+                                {
+                                        "next": "SUSTAIN_TWO_BASE",
+                                        "when": {
+                                                "all": [
+                                                        {
+                                                                "type": "goal_satisfied"
+                                                        }
+                                                ]
+                                        }
+                                }
+                        ],
+                        "bases": [
+                                {
+                                        "base": "main",
+                                        "goal": {
+                                                "scv_count": 24,
+                                                "command_center_count": 1,
+                                                "refinery_count": 2,
+                                                "barracks_count": 2,
+                                                "barracks_reactors": 2,
+                                                "factory_count": 2,
+                                                "factory_reactors": 1,
+                                                "marine_count": 18,
+                                                "hellion_count": 8,
+                                                "max_marines": 50,
+                                                "max_siege_tanks": 8,
+                                                "max_hellions": 12,
+                                                "max_supply_depots": 14
+                                        }
+                                },
+                                {
+                                        "base": "natural",
+                                        "goal": {
+                                                "scv_count": 16,
+                                                "command_center_count": 1,
+                                                "refinery_count": 1,
+                                                "barracks_count": 1,
+                                                "barracks_reactors": 1,
+                                                "factory_count": 1,
+                                                "marine_count": 4,
+                                                "hellion_count": 2,
+                                                "max_marines": 50,
+                                                "max_siege_tanks": 8,
+                                                "max_hellions": 12,
+                                                "max_supply_depots": 6
+                                        }
+                                }
+                        ]
+                },
+                {
+                        "name": "ECON_GREED_RESPONSE",
+                        "army_mode": "regroup",
+                        "rally": "natural",
+                        "requires": {
+                                "condition": "enemy_expanded_low_army"
+                        },
+                        "transitions": [
+                                {
+                                        "next": "SUSTAIN_TWO_BASE",
+                                        "when": {
+                                                "all": [
+                                                        {
+                                                                "type": "goal_satisfied"
+                                                        }
+                                                ]
+                                        }
+                                }
+                        ],
+                        "bases": [
+                                {
+                                        "base": "main",
+                                        "goal": {
+                                                "scv_count": 26,
+                                                "command_center_count": 1,
+                                                "refinery_count": 2,
+                                                "barracks_count": 2,
+                                                "barracks_reactors": 2,
+                                                "factory_count": 1,
+                                                "factory_tech_labs": 1,
+                                                "marine_count": 18,
+                                                "siege_tank_count": 2,
+                                                "max_marines": 50,
+                                                "max_siege_tanks": 8,
+                                                "max_hellions": 8,
+                                                "max_supply_depots": 14
+                                        }
+                                },
+                                {
+                                        "base": "natural",
+                                        "goal": {
+                                                "scv_count": 22,
+                                                "command_center_count": 1,
+                                                "refinery_count": 2,
+                                                "barracks_count": 1,
+                                                "barracks_reactors": 1,
+                                                "factory_count": 1,
+                                                "factory_tech_labs": 1,
+                                                "marine_count": 8,
+                                                "max_marines": 50,
+                                                "max_siege_tanks": 8,
+                                                "max_hellions": 8,
+                                                "max_supply_depots": 8
+                                        }
+                                }
+                        ]
+                },
+                {
+                        "name": "BIO_TANK_MASS",
+                        "army_mode": "regroup",
+                        "rally": "natural",
+                        "requires": {
+                                "condition": "standard_bio_tank_route"
+                        },
+                        "transitions": [
+                                {
+                                        "next": "SUSTAIN_TWO_BASE",
+                                        "when": {
+                                                "all": [
+                                                        {
+                                                                "type": "goal_satisfied"
+                                                        }
+                                                ]
+                                        }
+                                }
+                        ],
+                        "bases": [
+                                {
+                                        "base": "main",
+                                        "goal": {
+                                                "scv_count": 24,
+                                                "command_center_count": 1,
+                                                "refinery_count": 2,
+                                                "barracks_count": 2,
+                                                "barracks_reactors": 2,
+                                                "factory_count": 1,
+                                                "factory_tech_labs": 1,
+                                                "marine_count": 20,
+                                                "siege_tank_count": 4,
+                                                "max_marines": 50,
+                                                "max_siege_tanks": 8,
+                                                "max_hellions": 8,
+                                                "max_supply_depots": 14
+                                        }
+                                },
+                                {
+                                        "base": "natural",
+                                        "goal": {
+                                                "scv_count": 20,
+                                                "command_center_count": 1,
+                                                "refinery_count": 2,
+                                                "barracks_count": 2,
+                                                "barracks_reactors": 2,
+                                                "factory_count": 1,
+                                                "factory_tech_labs": 1,
+                                                "marine_count": 12,
+                                                "siege_tank_count": 2,
+                                                "max_marines": 50,
+                                                "max_siege_tanks": 8,
+                                                "max_hellions": 8,
+                                                "max_supply_depots": 10
+                                        }
+                                }
+                        ]
+                },
+                {
+                        "name": "SUSTAIN_TWO_BASE",
+                        "army_mode": "regroup",
+                        "rally": "natural",
+                        "transitions": [
+                                {
+                                        "next": "MACRO_COMPLETE",
+                                        "when": {
+                                                "all": [
+                                                        {
+                                                                "type": "goal_satisfied"
+                                                        }
+                                                ]
+                                        }
+                                }
+                        ],
+                        "bases": [
+                                {
+                                        "base": "main",
+                                        "goal": {
+                                                "scv_count": 25,
+                                                "command_center_count": 1,
+                                                "refinery_count": 2,
+                                                "barracks_count": 2,
+                                                "barracks_reactors": 2,
+                                                "factory_count": 1,
+                                                "factory_tech_labs": 1,
+                                                "marine_count": 24,
+                                                "siege_tank_count": 4,
+                                                "hellion_count": 0,
+                                                "max_marines": 50,
+                                                "max_siege_tanks": 8,
+                                                "max_hellions": 12,
+                                                "max_supply_depots": 14
+                                        }
+                                },
+                                {
+                                        "base": "natural",
+                                        "goal": {
+                                                "scv_count": 25,
+                                                "command_center_count": 1,
+                                                "refinery_count": 2,
+                                                "barracks_count": 2,
+                                                "barracks_reactors": 2,
+                                                "factory_count": 1,
+                                                "factory_tech_labs": 1,
+                                                "marine_count": 16,
+                                                "siege_tank_count": 4,
+                                                "hellion_count": 0,
+                                                "max_marines": 50,
+                                                "max_siege_tanks": 8,
+                                                "max_hellions": 12,
+                                                "max_supply_depots": 12
+                                        }
+                                }
+                        ]
+                }
+        ]
+};
+
+    const EMBEDDED_CONFIGS = {
+      base: EMBEDDED_CONFIG,
+      tvt_medium_simple64: EMBEDDED_CONFIG,
+      tvt_veryeasy_simple64: EMBEDDED_CONFIG,
+      tvz_medium_simple64: EMBEDDED_CONFIG
+    };
+
+    const LABELS = {
+      scv_count: "SCV",
+      command_center_count: "CC",
+      refinery_count: "Gas",
+      barracks_count: "Barracks",
+      barracks_reactors: "Barracks Reactor",
+      barracks_tech_labs: "Barracks TechLab",
+      factory_count: "Factory",
+      factory_tech_labs: "Factory TechLab",
+      factory_reactors: "Factory Reactor",
+      marine_count: "Marine",
+      siege_tank_count: "Tank",
+      hellion_count: "Hellion",
+      max_marines: "Marine Cap",
+      max_supply_depots: "Depot Cap"
+    };
+
+    const compactGoalKeys = [
+      "scv_count",
+      "command_center_count",
+      "refinery_count",
+      "barracks_count",
+      "barracks_reactors",
+      "barracks_tech_labs",
+      "factory_count",
+      "factory_tech_labs",
+      "factory_reactors",
+      "marine_count",
+      "siege_tank_count",
+      "hellion_count",
+      "max_marines",
+      "max_supply_depots"
+    ];
+
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    function describeCondition(condition) {
+      if (!condition) return "no condition";
+      if (condition.all) return condition.all.map(describeCondition).join(" + ");
+      if (condition.any) return condition.any.map(describeCondition).join(" / ");
+      if (condition.not) return "not " + describeCondition(condition.not);
+      if (condition.condition) return condition.condition;
+      const type = condition.type || "condition";
+      const suffix = condition.value ?? condition.name ?? condition.base ?? "";
+      return suffix === "" ? type : type + ": " + suffix;
+    }
+
+    function goalChips(goal) {
+      return compactGoalKeys
+        .filter((key) => goal[key] !== undefined && goal[key] !== 0)
+        .map((key) => {
+          const val = escapeHtml(goal[key]);
+          const label = escapeHtml(LABELS[key] || key);
+          return `<span class="goal"><span class="goal-val">${val}</span><span class="goal-label">${label}</span></span>`;
+        })
+        .join("");
+    }
+
+    function renderMeta(config, result) {
+      const meta = document.querySelector("#meta");
+      const source = typeof result === "string" ? result : result.source;
+      const path = typeof result === "string" ? activeConfigPath : result.path;
+      const items = [
+        ["config", activeConfigId],
+        ["source", source],
+        ["path", path],
+        ["macro", `${config.macro_plan.length} phases`],
+        ["army", `${config.army_plan.length} phases`],
+        ["attack", `>= ${config.attack_army_count}`],
+        ["retreat", `< ${config.retreat_army_count}`]
+      ];
+      meta.innerHTML = items.map(([name, value]) => (
+        `<span class="pill"><span class="dot"></span>${escapeHtml(name)}: ${escapeHtml(value)}</span>`
+      )).join("");
+    }
+
+    function tone(index) {
+      return ["teal", "blue", "amber", "rose"][index % 4];
+    }
+
+    function phaseNode(phase, index, options = {}) {
+      const subtitle = options.subtitle || `rally: ${phase.rally || "none"}`;
+      const body = options.body || "";
+      return `<article class="machine-node ${options.className || ""}" data-tone="${tone(index)}" style="animation-delay:${index * 65}ms" role="button" tabindex="0" aria-expanded="false">
+        <div class="node-head">
+          <div class="index">${index + 1}</div>
+          <div class="node-title">
+            <strong>${escapeHtml(phase.name)}</strong>
+            <span>${escapeHtml(subtitle)}</span>
+          </div>
+        </div>
+        <div class="node-body">${body}</div>
+      </article>`;
+    }
+
+    function renderBaseGoals(phase) {
+      return (phase.bases || []).map((base) => (
+        `<div class="base-row">
+          <div class="base-label"><span>${escapeHtml(base.base)}</span><span>${escapeHtml(phase.rally || "")}</span></div>
+          <div class="goal-grid">${goalChips(base.goal || {})}</div>
+        </div>`
+      )).join("");
+    }
+
+    function renderArmyGroups(phase) {
+      return (phase.groups || []).map((group) => {
+        const detail = [
+          group.rally ? `rally ${group.rally}` : "",
+          group.patrol_points ? `patrol ${group.patrol_points.join(" -> ")}` : "",
+          group.unit_types ? group.unit_types.join(", ") : "",
+          group.order_cooldown ? `${group.order_cooldown}f cooldown` : ""
+        ].filter(Boolean).join(" / ");
+        return `<li class="group-item">
+          <span><strong>${escapeHtml(group.name)}</strong><span>${escapeHtml(detail || "default control")}</span></span>
+          <span class="badge">${escapeHtml(group.mode)}${group.size ? ` x${escapeHtml(group.size)}` : ""}</span>
+        </li>`;
+      }).join("") || `<div class="empty">No split groups</div>`;
+    }
+
+    /* ── Macro tree renderer ── */
+    function renderMacro(config) {
+      var plan = config.macro_plan;
+      var byName = {};
+      plan.forEach(function (p, i) { byName[p.name] = { phase: p, index: i }; });
+
+      /* build adjacency */
+      var children = {};   /* name → [{condition,next,label}] */
+      var parents  = {};   /* name → [parentName]        */
+      plan.forEach(function (p) {
+        var trans = p.transitions || [];
+        children[p.name] = trans.map(function (t) {
+          return { condition: t.when, next: t.next, label: describeCondition(t.when) };
+        });
+        trans.forEach(function (t) {
+          if (!parents[t.next]) parents[t.next] = [];
+          parents[t.next].push(p.name);
+        });
+      });
+
+      /* find root (first phase with no incoming edges, or plan[0]) */
+      var rootName = plan[0].name;
+      for (var i = 0; i < plan.length; i++) {
+        if (!parents[plan[i].name] || parents[plan[i].name].length === 0) {
+          rootName = plan[i].name; break;
+        }
+      }
+
+      /* BFS assign every reachable phase a level */
+      var levels = {};
+      var queue = [rootName];
+      levels[rootName] = 0;
+      while (queue.length) {
+        var name = queue.shift();
+        var lvl = levels[name];
+        (children[name] || []).forEach(function (ch) {
+          if (ch.next === "MACRO_COMPLETE") return;
+          if (levels[ch.next] === undefined) {
+            levels[ch.next] = lvl + 1;
+            queue.push(ch.next);
+          }
+        });
+      }
+
+      /* group by level */
+      var maxLvl = 0;
+      Object.keys(levels).forEach(function (n) { if (levels[n] > maxLvl) maxLvl = levels[n]; });
+      var groups = [];
+      for (var i = 0; i <= maxLvl; i++) groups.push([]);
+      Object.keys(levels).forEach(function (n) { groups[levels[n]].push(n); });
+
+      function subtitle(p) {
+        return [
+          "army " + (p.army_mode || "none"),
+          "rally " + (p.rally || "none"),
+          p.requires ? "if " + describeCondition(p.requires) : ""
+        ].filter(function (s) { return s; }).join(" / ");
+      }
+
+      function edgeLabel(from, to) {
+        var info = (children[from] || []).find(function (c) { return c.next === to; });
+        return info ? info.label : "";
+      }
+
+      /* ── render ── */
+      var html = '<div class="macro-viewport" id="macro-viewport">' +
+        '<div class="zoom-bar"><div class="zoom-bar-inner">' +
+        '<button class="zoom-btn" id="zoom-out" title="缩小">−</button>' +
+        '<span class="zoom-pct" id="zoom-pct">100%</span>' +
+        '<button class="zoom-btn" id="zoom-in" title="放大">+</button>' +
+        '<button class="zoom-btn" id="zoom-reset" title="重置">↺</button>' +
+        '</div></div>' +
+        '<div class="macro-tree" id="macro-tree">';
+
+      for (var lvl = 0; lvl < groups.length; lvl++) {
+        var names = groups[lvl];
+        if (names.length === 0) continue;
+
+        /* connector from previous level */
+        if (lvl > 0) {
+          var prev = groups[lvl - 1];
+          if (prev.length === 1 && names.length === 1) {
+            /* 1 → 1  simple vertical */
+            var lbl = edgeLabel(prev[0], names[0]);
+            html += '<div class="tree-connector">' +
+              (lbl ? '<span class="tree-edge-label">' + escapeHtml(lbl) + '</span>' : '') +
+              '</div>';
+          } else if (prev.length === 1 && names.length > 1) {
+            /* 1 → N  split */
+            html += '<div class="tree-split-connector">';
+            names.forEach(function (n) {
+              var lbl = edgeLabel(prev[0], n);
+              html += '<div class="tree-split-col">' +
+                '<div class="tree-connector"></div>' +
+                '<span class="tree-edge-label">' + escapeHtml(lbl || n) + '</span>' +
+                '</div>';
+            });
+            html += '</div>';
+          } else if (prev.length > 1 && names.length === 1) {
+            /* N → 1  merge */
+            html += '<div class="tree-merge-connector">';
+            prev.forEach(function (p) {
+              html += '<div class="tree-merge-col">' +
+                '<div class="tree-connector"></div>' +
+                '</div>';
+            });
+            html += '</div>';
+          } else {
+            /* many → many – generic connector per column */
+            html += '<div class="tree-split-connector">';
+            for (var k = 0; k < Math.max(prev.length, names.length); k++) {
+              html += '<div class="tree-split-col"><div class="tree-connector"></div></div>';
+            }
+            html += '</div>';
+          }
+        }
+
+        /* node row */
+        if (names.length === 1) {
+          var it = byName[names[0]];
+          html += '<div class="tree-row">' +
+            phaseNode(it.phase, it.index, { subtitle: subtitle(it.phase), body: renderBaseGoals(it.phase) }) +
+            '</div>';
+        } else {
+          html += '<div class="tree-split-connector" style="border-top:0">';
+          names.forEach(function (n) {
+            var it = byName[n];
+            html += '<div class="tree-split-col">' +
+              phaseNode(it.phase, it.index, { subtitle: subtitle(it.phase), body: renderBaseGoals(it.phase) }) +
+              '</div>';
+          });
+          html += '</div>';
+        }
+      }
+
+      /* final connector → MACRO_COMPLETE */
+      var last = groups[groups.length - 1];
+      if (last.length === 1) {
+        html += '<div class="tree-connector"></div>';
+      } else {
+        html += '<div class="tree-merge-connector">';
+        last.forEach(function () {
+          html += '<div class="tree-merge-col"><div class="tree-connector"></div></div>';
+        });
+        html += '</div>';
+      }
+      html += '<div class="tree-row"><div class="terminal-node">MACRO_COMPLETE</div></div>';
+      html += '</div>';  /* .macro-tree */
+      html += '</div>';  /* .macro-viewport */
+
+      document.querySelector("#macro").innerHTML = html;
+    }
+
+    /* ── Army tree renderer ── */
+    function renderArmy(config) {
+      var plan = config.army_plan;
+      var byName = {};
+      plan.forEach(function (p, i) { byName[p.name] = { phase: p, index: i }; });
+
+      /* build adjacency */
+      var children = {};
+      var parents  = {};
+      plan.forEach(function (p) {
+        var trans = p.transitions || [];
+        children[p.name] = trans.map(function (t) {
+          return { condition: t.when, next: t.next, label: describeCondition(t.when) };
+        });
+        trans.forEach(function (t) {
+          if (!parents[t.next]) parents[t.next] = [];
+          parents[t.next].push(p.name);
+        });
+      });
+
+      /* find root */
+      var rootName = plan[0].name;
+      for (var i = 0; i < plan.length; i++) {
+        if (!parents[plan[i].name] || parents[plan[i].name].length === 0) {
+          rootName = plan[i].name; break;
+        }
+      }
+
+      /* BFS — skip back-edges (cycles) */
+      var levels = {};
+      var backEdges = [];  /* {from, to, label} */
+      var queue = [rootName];
+      levels[rootName] = 0;
+      while (queue.length) {
+        var name = queue.shift();
+        var lvl = levels[name];
+        (children[name] || []).forEach(function (ch) {
+          if (levels[ch.next] !== undefined) {
+            /* already visited → cycle / back-edge */
+            backEdges.push({ from: name, to: ch.next, label: ch.label });
+            return;
+          }
+          levels[ch.next] = lvl + 1;
+          queue.push(ch.next);
+        });
+      }
+
+      /* group by level */
+      var maxLvl = 0;
+      Object.keys(levels).forEach(function (n) { if (levels[n] > maxLvl) maxLvl = levels[n]; });
+      var groups = [];
+      for (var i = 0; i <= maxLvl; i++) groups.push([]);
+      Object.keys(levels).forEach(function (n) { groups[levels[n]].push(n); });
+
+      function subtitle(p) {
+        return [
+          "mode " + (p.mode || "none"),
+          "rally " + (p.rally || "none"),
+          p.control_unassigned === false ? "unassigned locked" : ""
+        ].filter(function (s) { return s; }).join(" / ");
+      }
+
+      function armyBody(p) {
+        var html = '<div class="mode-line"><span class="mode">' + escapeHtml(p.mode) + '</span></div>';
+        html += '<ul class="group-list">' + renderArmyGroups(p) + '</ul>';
+        return html;
+      }
+
+      function edgeLabel(from, to) {
+        var info = (children[from] || []).find(function (c) { return c.next === to; });
+        return info ? info.label : "";
+      }
+
+      /* ── render ── */
+      var html = '<div class="army-viewport"><div class="army-tree">';
+
+      for (var lvl = 0; lvl < groups.length; lvl++) {
+        var names = groups[lvl];
+        if (names.length === 0) continue;
+
+        if (lvl > 0) {
+          var prev = groups[lvl - 1];
+          if (prev.length === 1 && names.length === 1) {
+            var lbl = edgeLabel(prev[0], names[0]);
+            html += '<div class="tree-connector">' +
+              (lbl ? '<span class="tree-edge-label">' + escapeHtml(lbl) + '</span>' : '') +
+              '</div>';
+          } else if (prev.length === 1 && names.length > 1) {
+            html += '<div class="tree-split-connector">';
+            names.forEach(function (n) {
+              var lbl = edgeLabel(prev[0], n);
+              html += '<div class="tree-split-col">' +
+                '<div class="tree-connector"></div>' +
+                '<span class="tree-edge-label">' + escapeHtml(lbl || n) + '</span>' +
+                '</div>';
+            });
+            html += '</div>';
+          } else if (prev.length > 1 && names.length === 1) {
+            html += '<div class="tree-merge-connector">';
+            prev.forEach(function (p) {
+              html += '<div class="tree-merge-col"><div class="tree-connector"></div></div>';
+            });
+            html += '</div>';
+          } else {
+            html += '<div class="tree-split-connector">';
+            for (var k = 0; k < Math.max(prev.length, names.length); k++) {
+              html += '<div class="tree-split-col"><div class="tree-connector"></div></div>';
+            }
+            html += '</div>';
+          }
+        }
+
+        if (names.length === 1) {
+          var it = byName[names[0]];
+          html += '<div class="tree-row">' +
+            phaseNode(it.phase, it.index, { subtitle: subtitle(it.phase), body: armyBody(it.phase) }) +
+            '</div>';
+
+          /* render cycle back-edges FROM this node */
+          var bes = backEdges.filter(function (be) { return be.from === names[0]; });
+          bes.forEach(function (be) {
+            html += '<div class="cycle-return">' +
+              '<span class="cycle-return-pill">' + escapeHtml(be.label) + ' → ' + escapeHtml(be.to) + '</span>' +
+              '</div>';
+          });
+        } else {
+          html += '<div class="tree-split-connector" style="border-top:0">';
+          names.forEach(function (n) {
+            var it = byName[n];
+            html += '<div class="tree-split-col">' +
+              phaseNode(it.phase, it.index, { subtitle: subtitle(it.phase), body: armyBody(it.phase) }) +
+              '</div>';
+          });
+          html += '</div>';
+        }
+      }
+
+      html += '</div></div>';  /* .army-tree / .army-viewport */
+      document.querySelector("#army").innerHTML = html;
+
+      document.querySelector("#army-flow").innerHTML = config.army_plan.map(function (phase) {
+        return '<strong>' + escapeHtml(phase.name) + '</strong>';
+      }).join(" → ");
+    }
+
+    function toggleNode(node) {
+      const expanded = !node.classList.contains("expanded");
+      node.classList.toggle("expanded", expanded);
+      node.setAttribute("aria-expanded", String(expanded));
+    }
+
+    document.addEventListener("click", (event) => {
+      const node = event.target.closest(".machine-node");
+      if (!node) return;
+      toggleNode(node);
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const node = event.target.closest(".machine-node");
+      if (!node) return;
+      event.preventDefault();
+      toggleNode(node);
+    });
+
+    function configIdToPath(configId) {
+      const clean = String(configId || DEFAULT_CONFIG_ID)
+        .trim()
+        .replace(/\.json$/i, "");
+      if (!/^[a-zA-Z0-9_-]+$/.test(clean)) {
+        throw new Error("invalid config_id");
+      }
+      return {
+        id: clean,
+        path: "../bots/configs/" + clean + ".json"
+      };
+    }
+
+    function readInitialConfigTarget() {
+      const params = new URLSearchParams(window.location.search);
+      const explicitPath = params.get("config");
+      if (explicitPath) {
+        const id = (explicitPath.split("/").pop() || "custom").replace(/\.json$/i, "");
+        return { id: id || "custom", path: explicitPath, explicit: true };
+      }
+      return { ...configIdToPath(params.get("config_id") || DEFAULT_CONFIG_ID), explicit: false };
+    }
+
+    function setLoadState(text, isError) {
+      const el = document.querySelector("#load-state");
+      if (!el) return;
+      el.textContent = text || "";
+      el.classList.toggle("error", Boolean(isError));
+    }
+
+    function syncConfigControls() {
+      const presetHost = document.querySelector("#config-presets");
+      const datalist = document.querySelector("#config-options");
+      const input = document.querySelector("#config-input");
+      if (!presetHost || !datalist || !input) return;
+
+      presetHost.innerHTML = CONFIG_PRESETS.map((id) => (
+        '<button class="config-button' + (id === activeConfigId ? " active" : "") +
+        '" type="button" data-config-id="' + escapeHtml(id) + '">' +
+        escapeHtml(id) +
+        '</button>'
+      )).join("");
+
+      datalist.innerHTML = CONFIG_PRESETS.map((id) => (
+        '<option value="' + escapeHtml(id) + '"></option>'
+      )).join("");
+      input.value = activeConfigId;
+    }
+
+    async function loadConfig(target) {
+      const selected = target || readInitialConfigTarget();
+      activeConfigId = selected.id;
+      activeConfigPath = selected.path;
+      syncConfigControls();
+      if (window.location.protocol === "file:") {
+        const embedded = EMBEDDED_CONFIGS[activeConfigId] || EMBEDDED_CONFIG;
+        setLoadState("file mode snapshot " + activeConfigPath, false);
+        return { config: embedded, source: "file snapshot", path: activeConfigPath };
+      }
+      setLoadState("loading " + activeConfigPath, false);
+      try {
+        const response = await fetch(activeConfigPath, { cache: "no-store" });
+        if (!response.ok) throw new Error("config fetch failed");
+        setLoadState("loaded " + activeConfigPath, false);
+        return { config: await response.json(), source: "live json", path: activeConfigPath };
+      } catch (error) {
+        const embedded = EMBEDDED_CONFIGS[activeConfigId] || EMBEDDED_CONFIG;
+        setLoadState("failed to load " + activeConfigPath + "; using embedded snapshot", true);
+        return { config: embedded, source: "embedded snapshot", path: activeConfigPath, error: String(error) };
+      }
+    }
+
+    document.querySelector("#config-presets").addEventListener("click", function (event) {
+      const button = event.target.closest("[data-config-id]");
+      if (!button) return;
+      const target = configIdToPath(button.dataset.configId);
+      const params = new URLSearchParams(window.location.search);
+      params.set("config_id", target.id);
+      params.delete("config");
+      history.replaceState(null, "", window.location.pathname + "?" + params.toString());
+      loadConfig(target);
+    });
+
+    document.querySelector("#config-form").addEventListener("submit", function (event) {
+      event.preventDefault();
+      const input = document.querySelector("#config-input");
+      try {
+        const target = configIdToPath(input.value);
+        const params = new URLSearchParams(window.location.search);
+        params.set("config_id", target.id);
+        params.delete("config");
+        history.replaceState(null, "", window.location.pathname + "?" + params.toString());
+        loadConfig(target);
+      } catch (error) {
+        setLoadState(String(error), true);
+      }
+    });
+
+    /* ── Zoom (Ctrl + wheel on the macro viewport) ── */
+    (function () {
+      var zoom = 1.0;
+      var MIN = 0.2;
+      var MAX = 3.0;
+      var STEP = 0.08;
+
+      function tree()  { return document.getElementById("macro-tree"); }
+      function pctEl() { return document.getElementById("zoom-pct"); }
+
+      function apply() {
+        var t = tree();
+        if (t) t.style.transform = "scale(" + zoom + ")";
+        var p = pctEl();
+        if (p) p.textContent = Math.round(zoom * 100) + "%";
+      }
+
+      function setZoom(z) {
+        zoom = Math.min(MAX, Math.max(MIN, z));
+        apply();
+      }
+
+      document.addEventListener("wheel", function (e) {
+        if (!e.ctrlKey && !e.metaKey) return;
+        var vp = document.getElementById("macro-viewport");
+        if (!vp) return;
+        if (!vp.contains(e.target)) return;
+        e.preventDefault();
+        setZoom(e.deltaY < 0 ? zoom + STEP : zoom - STEP);
+      }, { passive: false });
+
+      /* button clicks (delegated) */
+      document.addEventListener("click", function (e) {
+        var btn = e.target.closest(".zoom-btn");
+        if (!btn) return;
+        if (btn.id === "zoom-in")       setZoom(zoom + STEP);
+        else if (btn.id === "zoom-out") setZoom(zoom - STEP);
+        else if (btn.id === "zoom-reset") setZoom(1.0);
+      });
+
+      /* initial sync after render */
+      var origLoad = loadConfig;
+      loadConfig = function (target) {
+        return origLoad(target).then(function (result) {
+          renderMeta(result.config, result);
+          renderMacro(result.config);
+          renderArmy(result.config);
+          zoom = 1.0;
+          apply();
+          return result;
+        });
+      };
+    })();
+
+    loadConfig();
+  </script>
+</body>
+</html>

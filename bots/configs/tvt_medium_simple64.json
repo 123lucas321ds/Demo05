@@ -1,0 +1,739 @@
+{
+  "version": "state_machine_config.v1",
+  "metadata": {
+    "description": "Two-base Terran macro/army/scout plan with conditional macro branches."
+  },
+  "constants": {
+    "max_workers": 50,
+    "max_marines": 50,
+    "attack_army_count": 30,
+    "retreat_army_count": 10,
+    "max_supply_depots": 14,
+    "stress_addons": false,
+    "stress_addon_count": 3
+  },
+  "max_workers": 50,
+  "max_marines": 50,
+  "attack_army_count": 30,
+  "retreat_army_count": 10,
+  "max_supply_depots": 14,
+  "stress_addons": false,
+  "stress_addon_count": 3,
+  "conditions": {
+    "enemy_air_tech_detected": {
+      "any": [
+        {
+          "type": "enemy_tech_seen",
+          "tech": "STARPORT"
+        },
+        {
+          "type": "enemy_structure_seen",
+          "name": "STARPORTTECHLAB"
+        }
+      ]
+    },
+    "enemy_one_base_fresh": {
+      "all": [
+        {
+          "type": "enemy_has_no_natural"
+        },
+        {
+          "not": {
+            "type": "enemy_info_stale",
+            "target": "enemy_main",
+            "value": 3500
+          }
+        }
+      ]
+    },
+    "enemy_expanded_low_army": {
+      "all": [
+        {
+          "type": "enemy_has_natural",
+          "value": true
+        },
+        {
+          "type": "visible_enemy_army_lt",
+          "value": 8
+        }
+      ]
+    },
+    "standard_bio_tank_route": {
+      "all": [
+        {
+          "not": {
+            "condition": "enemy_air_tech_detected"
+          }
+        },
+        {
+          "not": {
+            "condition": "enemy_one_base_fresh"
+          }
+        },
+        {
+          "not": {
+            "condition": "enemy_expanded_low_army"
+          }
+        }
+      ]
+    }
+  },
+  "recovery": {
+    "enabled": true,
+    "macro_matcher": {
+      "mode": "first_unsatisfied_available_goal"
+    },
+    "army_matcher": {
+      "attack_count": 30,
+      "retreat_count": 10
+    }
+  },
+  "debug": {
+    "trace_conditions": true,
+    "trace_recovery_scores": true
+  },
+  "logging": {
+    "status_interval": 224,
+    "emit_l2_events": true,
+    "emit_bot_status": false,
+    "emit_scout_phase_summaries": false,
+    "min_phase_summary_duration": 56,
+    "recovery_event_cooldown": 224
+  },
+  "scout_plan": {
+    "max_scv_scouts": 1,
+    "army_scout_start_iteration": 1800,
+    "army_scout_min_army": 12,
+    "info_stale_frames": 2500,
+    "danger_radius": 8,
+    "order_cooldown": 112
+  },
+  "army_plan": [
+    {
+      "name": "HOLD_RAMP",
+      "mode": "hold",
+      "rally": "ramp",
+      "transitions": [
+        {
+          "next": "REGROUP_NATURAL",
+          "when": {
+            "any": [
+              {
+                "type": "macro_phase_at_least",
+                "name": "EXPAND_NATURAL"
+              },
+              {
+                "type": "macro_complete"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "REGROUP_NATURAL",
+      "mode": "regroup",
+      "rally": "natural",
+      "control_unassigned": false,
+      "groups": [
+        {
+          "name": "NATURAL_PATROL",
+          "mode": "patrol",
+          "size": 2,
+          "rally": "natural",
+          "patrol_points": [
+            "natural",
+            "ramp"
+          ],
+          "unit_types": [
+            "MARINE"
+          ],
+          "order_cooldown": 336
+        },
+        {
+          "name": "NATURAL_GUARD",
+          "mode": "hold_position",
+          "size": 8,
+          "rally": "natural",
+          "unit_types": [
+            "MARINE"
+          ],
+          "order_cooldown": 336
+        },
+        {
+          "name": "STAGING_FORCE",
+          "mode": "regroup",
+          "rally": "natural"
+        }
+      ],
+      "transitions": [
+        {
+          "next": "ATTACK",
+          "when": {
+            "all": [
+              {
+                "type": "army_count_gte",
+                "value": 30
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ATTACK",
+      "mode": "attack",
+      "rally": "natural",
+      "control_unassigned": false,
+      "groups": [
+        {
+          "name": "NATURAL_GUARD",
+          "mode": "hold_position",
+          "size": 8,
+          "rally": "natural",
+          "unit_types": [
+            "MARINE"
+          ],
+          "order_cooldown": 336
+        },
+        {
+          "name": "MAIN_ATTACK",
+          "mode": "attack",
+          "rally": "natural"
+        }
+      ],
+      "transitions": [
+        {
+          "next": "RETREAT",
+          "when": {
+            "all": [
+              {
+                "type": "army_count_lt",
+                "value": 10
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "RETREAT",
+      "mode": "retreat",
+      "rally": "natural",
+      "transitions": [
+        {
+          "next": "ATTACK",
+          "when": {
+            "all": [
+              {
+                "type": "army_count_gte",
+                "value": 30
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "macro_plan": [
+    {
+      "name": "BASE1_OPENING",
+      "army_mode": "hold",
+      "rally": "ramp",
+      "transitions": [
+        {
+          "next": "BASE1_SHAPED",
+          "when": {
+            "all": [
+              {
+                "type": "buildings_ready"
+              },
+              {
+                "type": "minerals_gte",
+                "value": 1000
+              }
+            ]
+          }
+        }
+      ],
+      "bases": [
+        {
+          "base": "main",
+          "goal": {
+            "scv_count": 18,
+            "command_center_count": 1,
+            "refinery_count": 1,
+            "barracks_count": 1,
+            "barracks_reactors": 1,
+            "factory_count": 1,
+            "marine_count": 3,
+            "max_marines": 50,
+            "max_siege_tanks": 8,
+            "max_hellions": 8,
+            "max_supply_depots": 8
+          }
+        }
+      ]
+    },
+    {
+      "name": "BASE1_SHAPED",
+      "army_mode": "hold",
+      "rally": "ramp",
+      "transitions": [
+        {
+          "next": "EXPAND_NATURAL",
+          "when": {
+            "all": [
+              {
+                "type": "goal_satisfied"
+              }
+            ]
+          }
+        }
+      ],
+      "bases": [
+        {
+          "base": "main",
+          "goal": {
+            "scv_count": 24,
+            "command_center_count": 1,
+            "refinery_count": 2,
+            "barracks_count": 2,
+            "barracks_reactors": 2,
+            "factory_count": 1,
+            "factory_tech_labs": 1,
+            "marine_count": 15,
+            "max_marines": 50,
+            "max_siege_tanks": 8,
+            "max_hellions": 8,
+            "max_supply_depots": 12
+          }
+        }
+      ]
+    },
+    {
+      "name": "EXPAND_NATURAL",
+      "army_mode": "regroup",
+      "rally": "natural",
+      "transitions": [
+        {
+          "next": "BASE2_OPENING",
+          "when": {
+            "all": [
+              {
+                "type": "goal_satisfied"
+              }
+            ]
+          }
+        }
+      ],
+      "bases": [
+        {
+          "base": "main",
+          "goal": {
+            "scv_count": 24,
+            "command_center_count": 1,
+            "refinery_count": 2,
+            "barracks_count": 2,
+            "barracks_reactors": 2,
+            "factory_count": 1,
+            "factory_tech_labs": 1,
+            "marine_count": 15,
+            "max_marines": 50,
+            "max_siege_tanks": 8,
+            "max_hellions": 8,
+            "max_supply_depots": 12
+          }
+        },
+        {
+          "base": "natural",
+          "goal": {
+            "scv_count": 6,
+            "command_center_count": 1,
+            "marine_count": 0,
+            "max_marines": 50,
+            "max_siege_tanks": 8,
+            "max_hellions": 8,
+            "max_supply_depots": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "BASE2_OPENING",
+      "army_mode": "regroup",
+      "rally": "natural",
+      "transitions": [
+        {
+          "next": "ANTI_AIR_MARINE_RESPONSE",
+          "when": {
+            "all": [
+              {
+                "type": "goal_satisfied"
+              },
+              {
+                "condition": "enemy_air_tech_detected"
+              }
+            ]
+          }
+        },
+        {
+          "next": "HELLION_PRESSURE_RESPONSE",
+          "when": {
+            "all": [
+              {
+                "type": "goal_satisfied"
+              },
+              {
+                "condition": "enemy_one_base_fresh"
+              }
+            ]
+          }
+        },
+        {
+          "next": "ECON_GREED_RESPONSE",
+          "when": {
+            "all": [
+              {
+                "type": "goal_satisfied"
+              },
+              {
+                "condition": "enemy_expanded_low_army"
+              }
+            ]
+          }
+        },
+        {
+          "next": "BIO_TANK_MASS",
+          "when": {
+            "all": [
+              {
+                "type": "goal_satisfied"
+              }
+            ]
+          }
+        }
+      ],
+      "bases": [
+        {
+          "base": "main",
+          "goal": {
+            "scv_count": 24,
+            "command_center_count": 1,
+            "refinery_count": 2,
+            "barracks_count": 2,
+            "barracks_reactors": 2,
+            "factory_count": 1,
+            "factory_tech_labs": 1,
+            "marine_count": 15,
+            "max_marines": 50,
+            "max_siege_tanks": 8,
+            "max_hellions": 8,
+            "max_supply_depots": 12
+          }
+        },
+        {
+          "base": "natural",
+          "goal": {
+            "scv_count": 14,
+            "command_center_count": 1,
+            "refinery_count": 1,
+            "barracks_count": 1,
+            "barracks_reactors": 1,
+            "factory_count": 1,
+            "marine_count": 3,
+            "max_marines": 50,
+            "max_siege_tanks": 8,
+            "max_hellions": 8,
+            "max_supply_depots": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "ANTI_AIR_MARINE_RESPONSE",
+      "army_mode": "regroup",
+      "rally": "natural",
+      "requires": {
+        "condition": "enemy_air_tech_detected"
+      },
+      "transitions": [
+        {
+          "next": "SUSTAIN_TWO_BASE",
+          "when": {
+            "all": [
+              {
+                "type": "goal_satisfied"
+              }
+            ]
+          }
+        }
+      ],
+      "bases": [
+        {
+          "base": "main",
+          "goal": {
+            "scv_count": 24,
+            "command_center_count": 1,
+            "refinery_count": 2,
+            "barracks_count": 3,
+            "barracks_reactors": 3,
+            "factory_count": 1,
+            "factory_tech_labs": 1,
+            "marine_count": 24,
+            "siege_tank_count": 2,
+            "max_marines": 50,
+            "max_siege_tanks": 8,
+            "max_hellions": 8,
+            "max_supply_depots": 14
+          }
+        },
+        {
+          "base": "natural",
+          "goal": {
+            "scv_count": 18,
+            "command_center_count": 1,
+            "refinery_count": 1,
+            "barracks_count": 1,
+            "barracks_reactors": 1,
+            "factory_count": 1,
+            "marine_count": 6,
+            "max_marines": 50,
+            "max_siege_tanks": 8,
+            "max_hellions": 8,
+            "max_supply_depots": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "HELLION_PRESSURE_RESPONSE",
+      "army_mode": "regroup",
+      "rally": "natural",
+      "requires": {
+        "condition": "enemy_one_base_fresh"
+      },
+      "transitions": [
+        {
+          "next": "SUSTAIN_TWO_BASE",
+          "when": {
+            "all": [
+              {
+                "type": "goal_satisfied"
+              }
+            ]
+          }
+        }
+      ],
+      "bases": [
+        {
+          "base": "main",
+          "goal": {
+            "scv_count": 24,
+            "command_center_count": 1,
+            "refinery_count": 2,
+            "barracks_count": 2,
+            "barracks_reactors": 2,
+            "factory_count": 2,
+            "factory_reactors": 1,
+            "marine_count": 18,
+            "hellion_count": 8,
+            "max_marines": 50,
+            "max_siege_tanks": 8,
+            "max_hellions": 12,
+            "max_supply_depots": 14
+          }
+        },
+        {
+          "base": "natural",
+          "goal": {
+            "scv_count": 16,
+            "command_center_count": 1,
+            "refinery_count": 1,
+            "barracks_count": 1,
+            "barracks_reactors": 1,
+            "factory_count": 1,
+            "marine_count": 4,
+            "hellion_count": 2,
+            "max_marines": 50,
+            "max_siege_tanks": 8,
+            "max_hellions": 12,
+            "max_supply_depots": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "ECON_GREED_RESPONSE",
+      "army_mode": "regroup",
+      "rally": "natural",
+      "requires": {
+        "condition": "enemy_expanded_low_army"
+      },
+      "transitions": [
+        {
+          "next": "SUSTAIN_TWO_BASE",
+          "when": {
+            "all": [
+              {
+                "type": "goal_satisfied"
+              }
+            ]
+          }
+        }
+      ],
+      "bases": [
+        {
+          "base": "main",
+          "goal": {
+            "scv_count": 26,
+            "command_center_count": 1,
+            "refinery_count": 2,
+            "barracks_count": 2,
+            "barracks_reactors": 2,
+            "factory_count": 1,
+            "factory_tech_labs": 1,
+            "marine_count": 18,
+            "siege_tank_count": 2,
+            "max_marines": 50,
+            "max_siege_tanks": 8,
+            "max_hellions": 8,
+            "max_supply_depots": 14
+          }
+        },
+        {
+          "base": "natural",
+          "goal": {
+            "scv_count": 22,
+            "command_center_count": 1,
+            "refinery_count": 2,
+            "barracks_count": 1,
+            "barracks_reactors": 1,
+            "factory_count": 1,
+            "factory_tech_labs": 1,
+            "marine_count": 8,
+            "max_marines": 50,
+            "max_siege_tanks": 8,
+            "max_hellions": 8,
+            "max_supply_depots": 8
+          }
+        }
+      ]
+    },
+    {
+      "name": "BIO_TANK_MASS",
+      "army_mode": "regroup",
+      "rally": "natural",
+      "requires": {
+        "condition": "standard_bio_tank_route"
+      },
+      "transitions": [
+        {
+          "next": "SUSTAIN_TWO_BASE",
+          "when": {
+            "all": [
+              {
+                "type": "goal_satisfied"
+              }
+            ]
+          }
+        }
+      ],
+      "bases": [
+        {
+          "base": "main",
+          "goal": {
+            "scv_count": 24,
+            "command_center_count": 1,
+            "refinery_count": 2,
+            "barracks_count": 2,
+            "barracks_reactors": 2,
+            "factory_count": 1,
+            "factory_tech_labs": 1,
+            "marine_count": 20,
+            "siege_tank_count": 4,
+            "max_marines": 50,
+            "max_siege_tanks": 8,
+            "max_hellions": 8,
+            "max_supply_depots": 14
+          }
+        },
+        {
+          "base": "natural",
+          "goal": {
+            "scv_count": 20,
+            "command_center_count": 1,
+            "refinery_count": 2,
+            "barracks_count": 2,
+            "barracks_reactors": 2,
+            "factory_count": 1,
+            "factory_tech_labs": 1,
+            "marine_count": 12,
+            "siege_tank_count": 2,
+            "max_marines": 50,
+            "max_siege_tanks": 8,
+            "max_hellions": 8,
+            "max_supply_depots": 10
+          }
+        }
+      ]
+    },
+    {
+      "name": "SUSTAIN_TWO_BASE",
+      "army_mode": "regroup",
+      "rally": "natural",
+      "transitions": [
+        {
+          "next": "MACRO_COMPLETE",
+          "when": {
+            "all": [
+              {
+                "type": "goal_satisfied"
+              }
+            ]
+          }
+        }
+      ],
+      "bases": [
+        {
+          "base": "main",
+          "goal": {
+            "scv_count": 25,
+            "command_center_count": 1,
+            "refinery_count": 2,
+            "barracks_count": 2,
+            "barracks_reactors": 2,
+            "factory_count": 1,
+            "factory_tech_labs": 1,
+            "marine_count": 24,
+            "siege_tank_count": 4,
+            "hellion_count": 0,
+            "max_marines": 50,
+            "max_siege_tanks": 8,
+            "max_hellions": 12,
+            "max_supply_depots": 14
+          }
+        },
+        {
+          "base": "natural",
+          "goal": {
+            "scv_count": 25,
+            "command_center_count": 1,
+            "refinery_count": 2,
+            "barracks_count": 2,
+            "barracks_reactors": 2,
+            "factory_count": 1,
+            "factory_tech_labs": 1,
+            "marine_count": 16,
+            "siege_tank_count": 4,
+            "hellion_count": 0,
+            "max_marines": 50,
+            "max_siege_tanks": 8,
+            "max_hellions": 12,
+            "max_supply_depots": 12
+          }
+        }
+      ]
+    }
+  ]
+}

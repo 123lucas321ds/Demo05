@@ -1,0 +1,204 @@
+{
+  "version": "state_machine_config.v1",
+  "metadata": {
+    "description": "Two-base Terran macro/army/scout plan with conditional macro branches.",
+    "purpose": "macro_all_units_build_train_smoke_test",
+    "generated_at": "2026-07-06"
+  },
+  "constants": {
+    "max_workers": 60,
+    "max_marines": 3,
+    "attack_army_count": 999,
+    "retreat_army_count": 1,
+    "max_supply_depots": 14,
+    "stress_addons": false,
+    "stress_addon_count": 3
+  },
+  "max_workers": 60,
+  "max_marines": 3,
+  "attack_army_count": 999,
+  "retreat_army_count": 1,
+  "max_supply_depots": 14,
+  "stress_addons": false,
+  "stress_addon_count": 3,
+  "conditions": {
+    "enemy_air_tech_detected": {
+      "any": [
+        {
+          "type": "enemy_tech_seen",
+          "tech": "STARPORT"
+        },
+        {
+          "type": "enemy_structure_seen",
+          "name": "STARPORTTECHLAB"
+        }
+      ]
+    },
+    "enemy_one_base_fresh": {
+      "all": [
+        {
+          "type": "enemy_has_no_natural"
+        },
+        {
+          "not": {
+            "type": "enemy_info_stale",
+            "target": "enemy_main",
+            "value": 3500
+          }
+        }
+      ]
+    },
+    "enemy_expanded_low_army": {
+      "all": [
+        {
+          "type": "enemy_has_natural",
+          "value": true
+        },
+        {
+          "type": "visible_enemy_army_lt",
+          "value": 8
+        }
+      ]
+    },
+    "standard_bio_tank_route": {
+      "all": [
+        {
+          "not": {
+            "condition": "enemy_air_tech_detected"
+          }
+        },
+        {
+          "not": {
+            "condition": "enemy_one_base_fresh"
+          }
+        },
+        {
+          "not": {
+            "condition": "enemy_expanded_low_army"
+          }
+        }
+      ]
+    }
+  },
+  "recovery": {
+    "enabled": true,
+    "macro_matcher": {
+      "mode": "first_unsatisfied_available_goal"
+    },
+    "army_matcher": {
+      "attack_count": 30,
+      "retreat_count": 10
+    }
+  },
+  "debug": {
+    "trace_conditions": true,
+    "trace_recovery_scores": true,
+    "status_interval": 112,
+    "emit_bot_status": true
+  },
+  "logging": {
+    "status_interval": 112,
+    "emit_l2_events": true,
+    "emit_bot_status": true,
+    "emit_scout_phase_summaries": false,
+    "min_phase_summary_duration": 56,
+    "recovery_event_cooldown": 224
+  },
+  "scout_plan": {
+    "max_scv_scouts": 0,
+    "army_scout_start_iteration": 999999,
+    "army_scout_min_army": 12,
+    "info_stale_frames": 2500,
+    "danger_radius": 8,
+    "order_cooldown": 112
+  },
+  "army_plan": [
+    {
+      "name": "HOLD_RAMP",
+      "mode": "hold_position",
+      "rally": "ramp",
+      "home_guard_size": 999,
+      "order_cooldown": 224,
+      "transitions": []
+    }
+  ],
+  "macro_plan": [
+    {
+      "name": "ALL_BUILDINGS_AND_UNITS_TEST",
+      "army_mode": "hold",
+      "rally": "ramp",
+      "transition": {
+        "all": [
+          {
+            "type": "goal_satisfied"
+          }
+        ]
+      },
+      "bases": [
+        {
+          "base": "main",
+          "goal": {
+            "scv_count": 52,
+            "command_center_count": 2,
+            "refinery_count": 4,
+            "barracks_count": 2,
+            "barracks_tech_labs": 1,
+            "barracks_reactors": 1,
+            "factory_count": 2,
+            "factory_tech_labs": 1,
+            "factory_reactors": 1,
+            "starport_count": 2,
+            "starport_tech_labs": 1,
+            "starport_reactors": 1,
+            "engineering_bay_count": 1,
+            "armory_count": 1,
+            "ghost_academy_count": 1,
+            "fusion_core_count": 1,
+            "bunker_count": 1,
+            "missile_turret_count": 1,
+            "sensor_tower_count": 1,
+            "marine_count": 1,
+            "reaper_count": 1,
+            "marauder_count": 1,
+            "ghost_count": 1,
+            "siege_tank_count": 1,
+            "hellion_count": 1,
+            "widow_mine_count": 1,
+            "cyclone_count": 1,
+            "thor_count": 1,
+            "viking_count": 1,
+            "medivac_count": 1,
+            "liberator_count": 1,
+            "raven_count": 1,
+            "banshee_count": 1,
+            "battlecruiser_count": 1,
+            "max_marines": 1,
+            "max_reapers": 1,
+            "max_marauders": 1,
+            "max_ghosts": 1,
+            "max_siege_tanks": 1,
+            "max_hellions": 1,
+            "max_widow_mines": 1,
+            "max_cyclones": 1,
+            "max_thors": 1,
+            "max_vikings": 1,
+            "max_medivacs": 1,
+            "max_liberators": 1,
+            "max_ravens": 1,
+            "max_banshees": 1,
+            "max_battlecruisers": 1,
+            "max_supply_depots": 34,
+            "supply_buffer": 8,
+            "max_actions_per_tick": 3,
+            "max_build_actions_per_tick": 3,
+            "max_train_actions_per_tick": 8,
+            "overflow_minerals": 500,
+            "overflow_vespene": 250,
+            "continuous_production": true,
+            "addon_land_retries": 5
+          }
+        }
+      ]
+    }
+  ]
+}
